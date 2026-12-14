@@ -1,6 +1,7 @@
-/* The «Гроші» page as a home-screen app: standalone, opens on /groshi. No
-   service worker here: the demo sends no reminders. Served from code so the
-   icons it names are visible to the public/ reachability check. */
+/* The manifest of the old /groshi demo, kept for icons already installed
+   from it: same id (the phone treats it as the same app), but it now starts
+   in the real page, /cabinet/groshi, and its scope is the cabinet so the
+   login opens inside the app. /groshi itself redirects there (next.config). */
 
 export const dynamic = "force-static";
 
@@ -10,8 +11,8 @@ const manifest = {
   description: "Прийшло, пішло, залишилось — одним поглядом.",
   lang: "uk",
   id: "/groshi",
-  start_url: "/groshi",
-  scope: "/groshi",
+  start_url: "/cabinet/groshi",
+  scope: "/cabinet",
   display: "standalone",
   orientation: "portrait",
   background_color: "#faf7f0",
