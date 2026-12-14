@@ -1,0 +1,83 @@
+name: Push setup
+
+# Включает пуш-напоминания «Гроші» в боевом окружении: копирует из секретов
+# GitHub в production Vercel пару ключей Web Push (VAPID):
+#   VAPID_PUBLIC_KEY   — открытый ключ, им телефон оформляет подписку;
+#   VAPID_PRIVATE_KEY  — закрытый, им сайт подписывает каждое напоминание.
+# Пара создаётся один раз (`npx web-push generate-vapid-keys`). Сменить пару —
+# значит отписать все телефоны: каждому придётся нажать «Увімкнути нагадування»
+# заново.
+#
+# Ежедневный запуск напоминаний (vercel.json → /api/cabinet/remind) идёт с тем
+# же CRON_SECRET, что и списание; здесь он заводится, только если его ещё нет.
+#
+# Запуск ТОЛЬКО вручную: Actions → Push setup → Run workflow. Переменные
+# подхватит только НОВЫЙ выкат: после сценария — Deploy (ref=main).
+#
+# Репозиторий ПУБЛИЧНЫЙ: значения не печатаются нигде и не идут в аргументы.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-setup
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+      VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      VERCEL_CLI: vercel@65.2.0
+    steps:
+      # Всё проверяется до первой записи: половина пары в бою хуже, чем ничего.
+      - name: Доступы и секреты на месте
+        run: |
+          set -euo pipefail
+          missing=""
+          for n in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do
+            if [ -z "${!n-}" ]; then missing="$missing $n"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Пусто или не задано:$missing — ничего не менялось"
+            exit 1
+          fi
+
+      - name: Привязать проект Vercel
+        run: |
+          set -euo pipefail
+          npx --yes "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN" > /dev/null
+          rm -f .vercel/.env.production.local
+
+      - name: Ключи пуша в production
+        run: |
+          set -euo pipefail
+          existing=$(npx --yes "$VERCEL_CLI" env ls production --token="$VERCEL_TOKEN" 2>/dev/null | awk '{print $1}')
+          for n in VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do
+            if printf '%s\n' "$existing" | grep -xF "$n" > /dev/null; then
+              npx --yes "$VERCEL_CLI" env rm "$n" production --yes --token="$VERCEL_TOKEN" > /dev/null
+            fi
+            # Значение уходит стандартным вводом: ни в аргументах, ни в логе.
+            printf '%s' "${!n}" | npx --yes "$VERCEL_CLI" env add "$n" production --token="$VERCEL_TOKEN" > /dev/null
+            echo "· $n заведён в production"
+          done
+          if printf '%s\n' "$existing" | grep -xF CRON_SECRET > /dev/null; then
+            echo "· CRON_SECRET уже есть"
+          else
+            openssl rand -hex 32 | tr -d '\n' | npx --yes "$VERCEL_CLI" env add CRON_SECRET production --token="$VERCEL_TOKEN" > /dev/null
+            echo "· CRON_SECRET заведён в production"
+          fi
+
+      - name: Что теперь в боевом окружении
+        run: |
+          set -euo pipefail
+          npx --yes "$VERCEL_CLI" env ls production --token="$VERCEL_TOKEN" | awk 'NR>1 {print $1}' | grep -E '^(VAPID_|CRON_SECRET$)' || true
+          echo '⚠️ Переменные подхватит только НОВЫЙ выкат: запустите Deploy (ref=main).' >> "$GITHUB_STEP_SUMMARY"

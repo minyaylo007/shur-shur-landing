@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { ManagerRow, ManagerView as View } from "@/lib/money/chain";
+import { PushButton } from "@/app/groshi/push-button";
 import { card, dayWord, eyebrow, grn, input, primary, toMinor } from "@/app/groshi/ui";
 
 /* The project manager's screen: people, their next payout day, the projects by
@@ -86,6 +87,7 @@ export function ManagerView({ initial }: { initial: View }) {
         <h1 className="font-display text-2xl">Команда</h1>
         <p className="text-sm text-ink-500">Суми «щомісяця інша» і сторіс — до дня виплати</p>
       </header>
+      <PushButton />
       {problem ? (
         <p role="alert" className="rounded-xl bg-cherry-juice px-3 py-2 text-center text-sm text-cream-type">
           {problem}

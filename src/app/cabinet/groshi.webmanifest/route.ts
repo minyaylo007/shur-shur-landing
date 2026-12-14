@@ -1,7 +1,6 @@
 /* The real «Гроші» (/cabinet/groshi) as a home-screen app: standalone, opens
    on the page itself. Scope is the whole cabinet so that the login page opens
-   inside the app, not in the browser. No service worker — offline and push
-   are not needed. Served from code so the icons it names are visible to the
+   inside the app, not in the browser. The service worker (/sw.js) is push only. Served from code so the icons it names are visible to the
    public/ reachability check. Nothing personal here: no names, no sums. */
 
 export const dynamic = "force-static";
