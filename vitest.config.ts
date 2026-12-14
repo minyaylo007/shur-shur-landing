@@ -35,6 +35,7 @@ export const critical = [
   "tests/money.test.ts", //         «Гроші»: перевод себе не расход, розовая = «Собі», получатель запоминается, план выплат, налоги
   "tests/client-sheet.test.ts", //     таблица бота клиента: имя, username, telegram id не в Blob/странице/.csv/логах; повтор не дублирует; таблица лежит → страница жива
   "tests/funnel-counter.test.ts", //   счётчик воронки идёт без согласия → право: ни IP, ни UA, ни query, ни чужих полей; журнал упал → 204
+  "ads-engine/test/meta-retry.test.ts", // сбор Meta — учёт расхода (деньги): временный сбой повторяется и останавливается; пустой ответ не стирает учёт
 ];
 
 export default defineConfig({
@@ -49,7 +50,7 @@ export default defineConfig({
       /* The lead ledger and ads analytics service (ads-engine/, runs on
          ace-main, not on Vercel). Its tests touch no site code, so they ride
          with the full run only: `npm test` stays the site's fast lane. */
-      { test: { name: "ads", include: ["ads-engine/test/**/*.test.ts"] } },
+      { test: { name: "ads", include: ["ads-engine/test/**/*.test.ts"], exclude: critical } },
     ],
   },
 });

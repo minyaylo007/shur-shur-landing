@@ -277,7 +277,8 @@ describe("Graph token never in a URL, an error or the log", () => {
       const g = spyFetch(fail);
       const log = captureLog();
       try {
-        const s = await collect(memDb(), new MetaHttpReader(TOKEN, "999", g.fn), { now: NOW });
+        // No real pauses: a network failure is repeated (see meta-retry.test.ts).
+        const s = await collect(memDb(), new MetaHttpReader(TOKEN, "999", g.fn, { sleep: async () => {} }), { now: NOW });
         expect(s.ok).toBe(fail === "none");
         expect(g.seen.length).toBeGreaterThan(0);
         if (fail === "none") expect(g.seen.some((c) => c.url.includes("after=p2"))).toBe(true);

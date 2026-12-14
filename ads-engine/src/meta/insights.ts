@@ -4,7 +4,7 @@ import { tx, kvGet, kvSet } from "../db.ts";
 import type { Market } from "../config.ts";
 import { deriveMarket } from "../leads.ts";
 import { addDays, dateInZone } from "../time.ts";
-import { GraphError, GraphReader, type FetchLike } from "./graph.ts";
+import { GraphError, GraphReader, type FetchLike, type RetryOptions } from "./graph.ts";
 import { log } from "../log.ts";
 
 /* Insights collector. Read-only by construction: the reader interface has no
@@ -122,8 +122,12 @@ export class MetaHttpReader implements AdsReader {
   /** False once Meta refused the status filter: read without it from then on. */
   private statusFilter = true;
 
-  constructor(token: string, adAccountId: string, fetchFn?: FetchLike) {
-    this.graph = new GraphReader(token, fetchFn);
+  constructor(token: string, adAccountId: string, fetchFn?: FetchLike, retry: RetryOptions = {}) {
+    this.graph = new GraphReader(token, fetchFn, {
+      onRetry: ({ attempt, delayMs, error }) =>
+        log("collect.retry", { attempt, delay_s: delayMs / 1000, status: error.status, code: error.code ?? null }),
+      ...retry,
+    });
     this.accountId = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
   }
 
@@ -265,6 +269,8 @@ export class FixtureReader implements AdsReader {
   }
 }
 
+export const EMPTY_OVER_LEDGER = "пустой ответ при непустом учёте";
+
 export interface CollectSummary {
   ok: boolean;
   mode: string;
@@ -303,6 +309,20 @@ export async function collect(
       byLevel.set(level, list);
     }
     const budgets = await reader.budgets();
+
+    /* 14.12.2026: with Meta half-down the insights call answered 200 with an
+       EMPTY list. Replacing the window with that would wipe a week of spend
+       from the ledger, so an all-empty answer over a non-empty window is a
+       failed run, not data. */
+    const fetched = [...byLevel.values()].reduce((n, list) => n + list.length, 0);
+    if (fetched === 0) {
+      const kept = db
+        .prepare("SELECT COUNT(*) AS n FROM insights WHERE source = ? AND date >= ? AND date <= ?")
+        .get(reader.source, since, until) as { n: number };
+      if (kept.n > 0) {
+        throw new Error(`${EMPTY_OVER_LEDGER}: Meta вернула 0 строк за ${since}…${until}, в учёте ${kept.n} — учёт не тронут`);
+      }
+    }
 
     let rows = 0;
     tx(db, () => {
