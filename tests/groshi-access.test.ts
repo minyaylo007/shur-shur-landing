@@ -137,4 +137,26 @@ describe("/api/cabinet/groshi-seed: signed only", () => {
     const book = JSON.parse(store.get(BOOK_KEY)!.text);
     expect(book.projects.find((p: { id: string }) => p.id === "p1").amount).toBe(12_000_00);
   });
+
+  it("fill: what Sasha set stays; only missing fields, payers and team rows are added", async () => {
+    const res = await SEED(signedSeed({
+      fill: true,
+      projects: [{ name: "таємний проект", amount: 12_000_00, currency: "UAH", payDay: 5, startDay: 5 }, { name: "Новий", amount: 1_000_00, currency: "USD" }],
+      payers: [{ key: "UA00TEST", name: "ФОП Тест", projects: ["Новий"] }],
+      team: [{ name: "Тест Т.", recipient: "Тест Т.", amount: 5_000_00, day: 10 }],
+    }));
+    expect(await res.json()).toEqual({ ok: true, added: 1, updated: 1, payers: 1, team: 1, total: 2 });
+    const book = JSON.parse(store.get(BOOK_KEY)!.text);
+    expect(book.projects.find((p: { id: string }) => p.id === "p1")).toMatchObject({ amount: 10_000_00, payDay: 5 });
+    expect(book.plan).toHaveLength(1);
+  });
+
+  it("read and restore: signed only", async () => {
+    const plain = (body: unknown) => new Request("https://shur-shur.com/api/cabinet/groshi-seed", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    expect((await SEED(plain({ read: true }))).status).toBe(401);
+    expect((await SEED(plain({ restore: { ...BOOK, projects: [] } }))).status).toBe(401);
+    expect((await (await SEED(signedSeed({ read: true }))).json()).book).toEqual(BOOK);
+    expect((await SEED(signedSeed({ restore: { ...BOOK, projects: [] } }))).status).toBe(200);
+    expect(JSON.parse(store.get(BOOK_KEY)!.text).projects).toEqual([]);
+  });
 });
