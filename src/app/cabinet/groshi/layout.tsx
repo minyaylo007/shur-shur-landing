@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: "Гроші",
   robots: { index: false, follow: false, nocache: true },
   referrer: "no-referrer",
-  /* Installable from the phone's home screen like the demo; no service worker. */
+  /* Installable from the phone's home screen like the demo; the service worker is push only. */
   manifest: "/cabinet/groshi.webmanifest",
   appleWebApp: { capable: true, title: "Гроші", statusBarStyle: "black-translucent" },
   /* Next writes only the new name (mobile-web-app-capable); older iOS reads this one. */

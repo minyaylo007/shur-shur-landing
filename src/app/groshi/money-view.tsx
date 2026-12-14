@@ -40,6 +40,7 @@ import {
 } from "@/lib/money/ledger";
 import { AddMoney } from "./add-money";
 import { ProjectsTab, TeamTab, TodayTab, type ManagerEntry } from "./chain-tabs";
+import { PushButton } from "./push-button";
 import { card, chip, dayMonth, eyebrow, grn, input, kyivIso, money, MONTH, MONTH_TO, primary } from "./ui";
 import { NewOrOther } from "./new-or-other";
 import { dropUnsaved, keepUnsaved, problemText, readUnsaved, retryable } from "@/lib/money/pending";
@@ -354,6 +355,7 @@ export function MoneyView({
         </div>
       ) : null}
 
+      {tab === "today" && !demo ? <PushButton /> : null}
       {tab === "today" ? <TodayTab book={book} ops={ops} accounts={accounts} now={now} busy={busy} run={run} /> : null}
       {tab === "projects" ? <ProjectsTab book={book} ops={ops} accounts={accounts} now={now} busy={busy} run={run} /> : null}
       {tab === "team" ? <TeamTab book={book} ops={ops} accounts={accounts} now={now} busy={busy} run={run} manager={demo ? undefined : manager} /> : null}

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isSignedIn, issueManagerLink, revokeManager, SESSION_COOKIE } from "@/lib/cabinet/auth";
 
+import { dropRole } from "@/lib/money/push";
+
 export const runtime = "nodejs";
 
 /* Sasha gives (or takes back) the project manager's entry — from «Команда», with
@@ -38,6 +40,8 @@ export async function POST(request: Request) {
   try {
     if (parsed.data.do === "revoke") {
       await revokeManager();
+      // her phones stop getting reminders together with her entry
+      await dropRole("manager").catch(() => undefined);
       console.info("[manager] entry taken back");
       return answer({ ok: true, status: "none" });
     }

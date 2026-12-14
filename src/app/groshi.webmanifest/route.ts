@@ -1,5 +1,5 @@
 /* The «Гроші» page as a home-screen app: standalone, opens on /groshi. No
-   service worker — offline and push are not needed. Served from code so the
+   service worker here: the demo sends no reminders. Served from code so the
    icons it names are visible to the public/ reachability check. */
 
 export const dynamic = "force-static";
