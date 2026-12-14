@@ -33,8 +33,6 @@ const nextConfig: NextConfig = {
       { source: "/api/billing/:path*", headers: closed },
       /* The push-only service worker: always fresh, never from a cache. */
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
-      /* «Гроші»: open by link, but nobody's search result. */
-      { source: "/groshi", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] },
     ];
   },
   async redirects() {
@@ -44,6 +42,10 @@ const nextConfig: NextConfig = {
         destination: "/uk",
         permanent: true, // 308
       },
+      /* «Гроші» was an open demo on made-up data (14.12.2026: no more). The
+         home-screen icon Sasha already installed opens /groshi — it lands in
+         the real page behind the cabinet login. */
+      { source: "/groshi", destination: "/cabinet/groshi", permanent: true },
     ];
   },
 };
