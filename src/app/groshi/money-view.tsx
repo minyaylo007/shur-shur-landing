@@ -39,6 +39,8 @@ import {
   type Spend,
 } from "@/lib/money/ledger";
 import { AddMoney } from "./add-money";
+import { ProjectsTab, TeamTab, TodayTab, type ManagerEntry } from "./chain-tabs";
+import { card, chip, dayMonth, eyebrow, grn, input, kyivIso, money, MONTH, MONTH_TO, primary } from "./ui";
 import { NewOrOther } from "./new-or-other";
 import { dropUnsaved, keepUnsaved, problemText, readUnsaved, retryable } from "@/lib/money/pending";
 
@@ -51,24 +53,9 @@ import { dropUnsaved, keepUnsaved, problemText, readUnsaved, retryable } from "@
 
 const LABEL: Record<Spend, string> = { team: "Команда", taxes: "Податки", ads: "Реклама і сервіси", other: "Інше", dividends: "Дивіденди" };
 const ICON: Record<Spend, string> = { team: "👥", taxes: "🏛", ads: "📣", other: "🧾", dividends: "🍒" };
-const MONTH = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
-const MONTH_TO = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
-
-const grn = (kop: number) => `${Math.round(kop / 100).toLocaleString("uk-UA")} грн`;
-const money = (minor: number, currency: Currency = "UAH") => (currency === "USD" ? `$${Math.round(minor / 100).toLocaleString("uk-UA")}` : grn(minor));
 const monthName = (month: string) => `${MONTH[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`;
 const monthTo = (month: string) => MONTH_TO[Number(month.slice(5)) - 1];
-const dayMonth = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
 const opDay = (op: Operation) => new Date(op.time * 1000).toLocaleDateString("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit" });
-const kyivIso = (unix: number) => new Date(unix * 1000).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
-/** «1 500,50» or «1500» → minor units; nothing sensible → NaN. */
-const toMinor = (text: string) => Math.round(Number(text.replace(/\s/g, "").replace(",", ".")) * 100);
-
-const card = "rounded-2xl border border-paper-200 bg-cream-type p-4 shadow-[0_1px_0_rgba(74,13,20,0.04),0_8px_24px_-16px_rgba(74,13,20,0.25)]";
-const eyebrow = "text-xs font-medium uppercase tracking-widest text-ink-500";
-const chip = (on: boolean) => `rounded-full border px-3 py-2 text-sm ${on ? "border-cherry-deep bg-cherry-deep text-cream-type" : "border-paper-200 hover:border-cherry-juice"}`;
-const input = "w-full rounded-xl border border-paper-200 bg-white px-3 py-2";
-const primary = "rounded-full bg-cherry-deep px-4 py-2 text-sm font-semibold text-cream-type disabled:opacity-40";
 
 /** The account an operation went from, as a small tag: «ФОП», «Біла», «Рожева», «Вручну». */
 function AccountTag({ label }: { label: string }) {
@@ -176,6 +163,15 @@ function Chips({ projects, chosen, onChange }: { projects: Project[]; chosen: st
 
 export type BankState = "off" | "ok" | "stale";
 
+/** The four tabs at the bottom; «Сьогодні» opens first. */
+type Tab = "today" | "projects" | "team" | "money";
+const TABS: { key: Tab; label: string; icon: string }[] = [
+  { key: "today", label: "Сьогодні", icon: "M5 12.5l4.5 4.5L19 7.5" },
+  { key: "projects", label: "Проєкти", icon: "M4 7.5h6l2 2h8v9H4z" },
+  { key: "team", label: "Команда", icon: "M8.5 11a3 3 0 100-6 3 3 0 000 6zm7 0a2.5 2.5 0 100-5M3.5 19c0-3 2.2-4.5 5-4.5s5 1.500 5 4.500m2-4.4c2.500.2 4 1.700 4 4.400" },
+  { key: "money", label: "Гроші", icon: "M4 7.500h16v10H4zm0 3.500h16M7.500 14.500h3" },
+];
+
 /** What the last tap changed, so «Скасувати» can put the book back exactly. */
 type LastPick =
   | { kind: "spend"; key: string; name: string; category: Spend; before?: Rule }
@@ -188,6 +184,7 @@ export function MoneyView({
   now,
   demo,
   bank,
+  manager,
 }: {
   initial: Book;
   bankOps: Operation[];
@@ -195,8 +192,11 @@ export function MoneyView({
   now: number;
   demo?: boolean;
   bank?: BankState;
+  /** the project manager's entry, for «Команда»; none in the demo */
+  manager?: ManagerEntry;
 }) {
   const [book, setBook] = useState(initial);
+  const [tab, setTab] = useState<Tab>("today");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   /** What she typed and the server did not take: kept in this browser until saved. */
@@ -354,6 +354,12 @@ export function MoneyView({
         </div>
       ) : null}
 
+      {tab === "today" ? <TodayTab book={book} ops={ops} accounts={accounts} now={now} busy={busy} run={run} /> : null}
+      {tab === "projects" ? <ProjectsTab book={book} ops={ops} accounts={accounts} now={now} busy={busy} run={run} /> : null}
+      {tab === "team" ? <TeamTab book={book} ops={ops} accounts={accounts} now={now} busy={busy} run={run} manager={demo ? undefined : manager} /> : null}
+
+      {tab === "money" ? (
+      <>
       <header className="flex items-center justify-between gap-2">
         <button type="button" aria-label="Попередній місяць" disabled={i <= 0} onClick={() => setMonth(months[i - 1])} className="size-11 rounded-full text-2xl text-cherry-deep disabled:opacity-25">
           ‹
@@ -518,12 +524,13 @@ export function MoneyView({
         onUndo={async ({ id, created }) => !!(await run({ type: "entry.remove", id, ...(created ? { drop: created } : {}) }))}
       />
 
-      <Settings book={book} busy={busy} run={run} />
+      </>
+      ) : null}
 
       {last ? (
         <div
           role="status"
-          className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-ink-900 px-4 py-2 text-sm text-cream-type shadow-lg"
+          className="fixed inset-x-4 bottom-[calc(9rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-ink-900 px-4 py-2 text-sm text-cream-type shadow-lg"
         >
           <span className="min-w-0 truncate">{last.kind === "spend" ? `${ICON[last.category]} ${last.name} → ${LABEL[last.category]}` : `→ ${last.label} · ${last.name}`}</span>
           <button type="button" disabled={busy} onClick={undo} className="min-h-11 shrink-0 px-2 font-semibold text-amber-200">
@@ -531,8 +538,30 @@ export function MoneyView({
           </button>
         </div>
       ) : null}
-      {/* room under the floating «＋ Внести» */}
-      <div className="h-20" aria-hidden />
+      {/* room under the tab bar and the floating «＋ Внести» */}
+      <div className={tab === "money" ? "h-36" : "h-16"} aria-hidden />
+
+      <nav aria-label="Розділи" className="fixed inset-x-0 bottom-0 z-30 border-t border-paper-200 bg-cream-type/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+        <div className="mx-auto grid max-w-md grid-cols-4">
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              aria-current={tab === t.key ? "page" : undefined}
+              onClick={() => {
+                setTab(t.key);
+                window.scrollTo(0, 0);
+              }}
+              className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${tab === t.key ? "text-cherry-deep" : "text-ink-500"}`}
+            >
+              <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={tab === t.key ? 2 : 1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d={t.icon} />
+              </svg>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </nav>
     </div>
   );
 }
@@ -851,208 +880,3 @@ function ProjectLine({
   );
 }
 
-/* ---------- the two settings ---------- */
-
-function Settings({ book, busy, run }: { book: Book; busy: boolean; run: (a: Action) => Promise<unknown> }) {
-  return (
-    <details className={card} open={!book.projects.length}>
-      <summary className="cursor-pointer font-medium">Налаштування: проекти й виплати</summary>
-      <ProjectsEditor projects={book.projects} busy={busy} run={run} />
-      <PlanEditor book={book} busy={busy} run={run} />
-    </details>
-  );
-}
-
-const emptyProject = { name: "", sum: "", currency: "UAH" as Currency, pausedFrom: "", pausedUntil: "" };
-
-function ProjectsEditor({ projects, busy, run }: { projects: Project[]; busy: boolean; run: (a: Action) => Promise<unknown> }) {
-  const [editing, setEditing] = useState<string | null>(null);
-  const [f, setF] = useState(emptyProject);
-  const amount = toMinor(f.sum);
-  const ok = f.name.trim().length > 0 && amount >= 0 && !Number.isNaN(amount);
-  const edit = (p: Project) => {
-    setEditing(p.id);
-    setF({ name: p.name, sum: String(p.amount / 100), currency: p.currency, pausedFrom: p.pausedFrom ?? "", pausedUntil: p.pausedUntil ?? "" });
-  };
-  const reset = () => {
-    setEditing(null);
-    setF(emptyProject);
-  };
-
-  return (
-    <div className="mt-4">
-      <h3 className={eyebrow}>Проекти</h3>
-      <ul className="mt-2 divide-y divide-paper-100">
-        {projects.map((p) => (
-          <li key={p.id}>
-            <button type="button" onClick={() => edit(p)} className="flex w-full justify-between gap-3 py-2 text-left">
-              <span className="min-w-0 truncate">{p.name}</span>
-              <span className="shrink-0 tabular-nums text-ink-500">
-                {money(p.amount, p.currency)}
-                {p.pausedFrom || p.pausedUntil ? " · пауза" : ""}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <form
-        className="mt-3 space-y-2"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!ok) return;
-          const saved = await run({
-            type: "project.save",
-            project: {
-              ...(editing ? { id: editing } : {}),
-              name: f.name.trim(),
-              amount,
-              currency: f.currency,
-              ...(f.pausedFrom ? { pausedFrom: f.pausedFrom } : {}),
-              ...(f.pausedUntil ? { pausedUntil: f.pausedUntil } : {}),
-            },
-          });
-          if (saved) reset();
-        }}
-      >
-        <p className="text-sm font-medium">{editing ? "Змінити проект" : "Новий проект"}</p>
-        <input aria-label="Назва" placeholder="Назва" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} className={input} />
-        <div className="flex gap-2">
-          <input inputMode="decimal" aria-label="Сума в місяць" placeholder="Сума в місяць" value={f.sum} onChange={(e) => setF({ ...f, sum: e.target.value })} className={input} />
-          <button type="button" aria-label="Валюта" onClick={() => setF({ ...f, currency: f.currency === "UAH" ? "USD" : "UAH" })} className={`${chip(false)} shrink-0`}>
-            {f.currency === "UAH" ? "грн" : "$"}
-          </button>
-        </div>
-        <div className="grid grid-cols-2 gap-2 text-xs text-ink-500">
-          <label>
-            Пауза з місяця
-            <input type="month" value={f.pausedFrom} onChange={(e) => setF({ ...f, pausedFrom: e.target.value })} className={input} />
-          </label>
-          <label>
-            Знову платить з
-            <input type="month" value={f.pausedUntil} onChange={(e) => setF({ ...f, pausedUntil: e.target.value })} className={input} />
-          </label>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={busy || !ok} className={primary}>
-            Зберегти
-          </button>
-          {editing ? (
-            <>
-              <button type="button" onClick={reset} className="px-3 text-sm text-ink-500">
-                Скасувати
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={async () => window.confirm("Видалити проект? Його приходи залишаться в «Прийшло».") && (await run({ type: "project.remove", id: editing })) && reset()}
-                className="ml-auto px-3 text-sm text-cherry-juice"
-              >
-                Видалити
-              </button>
-            </>
-          ) : null}
-        </div>
-      </form>
-    </div>
-  );
-}
-
-const emptyRow = { name: "", recipient: "", sum: "", day: "", project: "" };
-
-function PlanEditor({ book, busy, run }: { book: Book; busy: boolean; run: (a: Action) => Promise<unknown> }) {
-  const [editing, setEditing] = useState<string | null>(null);
-  const [f, setF] = useState(emptyRow);
-  const amount = toMinor(f.sum);
-  const day = Number(f.day);
-  const ok = f.name.trim().length > 0 && amount > 0 && Number.isInteger(day) && day >= 1 && day <= 31;
-  const names = new Map(book.projects.map((p) => [p.id, p.name]));
-  const reset = () => {
-    setEditing(null);
-    setF(emptyRow);
-  };
-
-  return (
-    <div className="mt-6">
-      <h3 className={eyebrow}>План виплат</h3>
-      <ul className="mt-2 divide-y divide-paper-100">
-        {[...book.plan]
-          .sort((a, b) => a.day - b.day)
-          .map((r) => (
-            <li key={r.id}>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditing(r.id);
-                  setF({ name: r.name, recipient: r.recipient, sum: String(r.amount / 100), day: String(r.day), project: r.project ?? "" });
-                }}
-                className="flex w-full justify-between gap-3 py-2 text-left"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate">{r.name}</span>
-                  {r.project ? <span className="block text-xs text-ink-500">за {names.get(r.project)}</span> : null}
-                </span>
-                <span className="shrink-0 text-right tabular-nums text-ink-500">
-                  {grn(r.amount)}
-                  <span className="block text-xs">{r.day}-го</span>
-                </span>
-              </button>
-            </li>
-          ))}
-      </ul>
-      <form
-        className="mt-3 space-y-2"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!ok) return;
-          const saved = await run({
-            type: "plan.save",
-            row: { ...(editing ? { id: editing } : {}), name: f.name.trim(), recipient: f.recipient.trim(), amount, day, ...(f.project ? { project: f.project } : {}) },
-          });
-          if (saved) reset();
-        }}
-      >
-        <p className="text-sm font-medium">{editing ? "Змінити виплату" : "Нова виплата"}</p>
-        <input aria-label="Кому" placeholder="Кому" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} className={input} />
-        <input
-          aria-label="Як у виписці"
-          placeholder="Як у виписці банку (якщо інакше)"
-          value={f.recipient}
-          onChange={(e) => setF({ ...f, recipient: e.target.value })}
-          className={input}
-        />
-        <div className="flex gap-2">
-          <input inputMode="decimal" aria-label="Скільки, грн" placeholder="Скільки, грн" value={f.sum} onChange={(e) => setF({ ...f, sum: e.target.value })} className={input} />
-          <input inputMode="numeric" aria-label="Якого числа" placeholder="Число" value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} className={`${input} w-24`} />
-        </div>
-        <select aria-label="За який проект" value={f.project} onChange={(e) => setF({ ...f, project: e.target.value })} className={input}>
-          <option value="">Без проекту</option>
-          {book.projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={busy || !ok} className={primary}>
-            Зберегти
-          </button>
-          {editing ? (
-            <>
-              <button type="button" onClick={reset} className="px-3 text-sm text-ink-500">
-                Скасувати
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={async () => window.confirm("Видалити виплату з плану?") && (await run({ type: "plan.remove", id: editing })) && reset()}
-                className="ml-auto px-3 text-sm text-cherry-juice"
-              >
-                Видалити
-              </button>
-            </>
-          ) : null}
-        </div>
-      </form>
-    </div>
-  );
-}

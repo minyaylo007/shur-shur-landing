@@ -1,5 +1,5 @@
-import { login, SESSION_COOKIE, sessionCookieOptions } from "@/lib/cabinet/auth";
-import { ADMIN_LOGIN, CLIENT_COOKIE, clientCookieOptions, clientLogin, findClientByLogin, findClientByPhone } from "@/lib/client/clients";
+import { login, MANAGER_COOKIE, managerLogin, SESSION_COOKIE, sessionCookieOptions } from "@/lib/cabinet/auth";
+import { ADMIN_LOGIN, MANAGER_LOGIN,CLIENT_COOKIE, clientCookieOptions, clientLogin, findClientByLogin, findClientByPhone } from "@/lib/client/clients";
 import { back, clientIp, field } from "@/lib/client/http";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -40,7 +40,17 @@ export async function POST(request: Request) {
       response.cookies.set(SESSION_COOKIE, outcome.session, sessionCookieOptions);
       return response;
     }
-    const id = (await findClientByLogin(name)) ?? (await findClientByPhone(name)) ?? "";
+    if (name.toLowerCase() === MANAGER_LOGIN) {
+      const outcome = await managerLogin(password);
+      if (!outcome.ok) {
+        console.info(`[login] manager refused: ${outcome.error}`);
+        return back(request, `/login?e=${ERROR[outcome.error]}`);
+      }
+      const response = back(request, "/cabinet/komanda");
+      response.cookies.set(MANAGER_COOKIE, outcome.session, sessionCookieOptions);
+      return response;
+    }
+    const id =(await findClientByLogin(name)) ?? (await findClientByPhone(name)) ?? "";
     const outcome = id ? await clientLogin(id, password) : ({ ok: false, error: "bad_password" } as const);
     if (!outcome.ok) {
       console.info(`[login] client refused: ${outcome.error}`);
