@@ -56,6 +56,9 @@ export interface Period {
   due: string;
 }
 
+/** A project whose day Sasha has not chosen yet (added from her words, the bank did not show it). */
+export const undated = (p: Pick<Project, "noDay">) => !!p.noDay;
+
 /** The period of a project that `date` falls into. */
 export function periodAt(project: Pick<Project, "startDay" | "payDay">, date: string): Period {
   const startDay = project.startDay ?? 1;
@@ -91,7 +94,8 @@ function paymentsOf(book: Book, ops: Operation[], accounts: Account[], project: 
  * period; a project with no sum is owed nothing.
  */
 export function periodsOf(book: Book, ops: Operation[], accounts: Account[], project: Project, today: string): PeriodRow[] {
-  if (project.amount <= 0) return [];
+  // no pay day yet («дату оплати не вказано»): nothing is due, no «прострочено», no reminder
+  if (project.amount <= 0 || undated(project)) return [];
   const rows: PeriodRow[] = [];
   const end = dayNumber(today) + EARLY_DAYS;
   let p = periodAt(project, project.since ?? CHAIN_FROM);

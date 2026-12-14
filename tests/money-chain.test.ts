@@ -96,6 +96,18 @@ describe("a period is paid by itself, by cash in one tap, and the mark comes off
   });
 });
 
+describe("a project with no pay day yet («дату оплати не вказано»)", () => {
+  it("owes nothing and is never reminded until Sasha picks the day; then its periods start", () => {
+    const book = run(twoProjects(), { type: "project.save", project: { id: "cafe", name: "Кав'ярня Тест", amount: 1000000, currency: "UAH", since: "2027-01-01", noDay: true } });
+    const cafe = book.projects.find((p) => p.id === "cafe")!;
+    expect(periodsOf(book, [], ACCOUNTS, cafe, "2027-03-10")).toEqual([]);
+    expect(today(book, [], ACCOUNTS, at("2027-03-10")).owed.some((r) => r.project.id === "cafe")).toBe(false);
+    const picked = run(book, { type: "project.save", project: { ...cafe, noDay: undefined, startDay: 5, payDay: 5 } });
+    expect(picked.projects.find((p) => p.id === "cafe")!.noDay).toBeUndefined();
+    expect(today(picked, [], ACCOUNTS, at("2027-03-10")).owed.some((r) => r.project.id === "cafe")).toBe(true);
+  });
+});
+
 describe("overdue: who owes Sasha, and when she is reminded", () => {
   it("not due yet is not owed; due today is owed but not late; the next day it is late", () => {
     const book = twoProjects();

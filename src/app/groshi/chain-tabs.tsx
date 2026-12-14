@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Action, Book, Currency, Project } from "@/lib/money/book";
-import { kyivDay, periodsOf, teamMonth, today as todayOf, type PayoutPart, type PeriodRow, type PersonPayout } from "@/lib/money/chain";
+import { kyivDay, periodsOf, teamMonth, undated, today as todayOf, type PayoutPart, type PeriodRow, type PersonPayout } from "@/lib/money/chain";
 import type { Account, Operation } from "@/lib/money/ledger";
 import { card, chip, dayMonth, dayWord, eyebrow, grn, input, money, primary, quiet, toMinor } from "./ui";
 
@@ -268,6 +268,32 @@ interface ProjectForm {
 }
 const newProject = (since: string): ProjectForm => ({ name: "", client: "", sum: "", currency: "UAH", startDay: "1", payDay: "1", pausedFrom: "", pausedUntil: "", since });
 
+/** «Дату оплати не вказано»: one choice and the project's periods start (the day it starts = the day it pays). */
+function DayPicker({ project, busy, run }: { project: Project; busy: boolean; run: Shared["run"] }) {
+  return (
+    <label className="mt-2 flex items-center justify-between gap-3 text-sm">
+      <span className="text-ink-500">Котрого числа платять?</span>
+      <select
+        value=""
+        disabled={busy}
+        aria-label="День оплати"
+        onChange={(e) => {
+          const day = Number(e.target.value);
+          if (day) void run({ type: "project.save", project: { ...project, noDay: undefined, startDay: day, payDay: day } });
+        }}
+        className={`${input} w-28 text-base text-ink-900`}
+      >
+        <option value="">Обрати</option>
+        {Array.from({ length: 31 }, (_, i) => (
+          <option key={i + 1} value={i + 1}>
+            {i + 1}-го
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function ProjectEditor({ initial, busy, run, onClose }: { initial: ProjectForm; busy: boolean; run: Shared["run"]; onClose: () => void }) {
   const [f, setF] = useState(initial);
   const amount = toMinor(f.sum);
@@ -422,7 +448,8 @@ export function ProjectsTab({ book, ops, accounts, now, busy, run }: Shared) {
       {book.projects.map((p) => {
         if (editing === p.id) return <ProjectEditor key={p.id} initial={form(p)} busy={busy} run={run} onClose={() => setEditing(null)} />;
         const periods = periodsOf(book, ops, accounts, p, date).reverse().slice(0, 6);
-        const onPause = p.amount > 0 && !periods.some((r) => r.from <= date && r.to >= date);
+        const noDay = p.amount > 0 && undated(p);
+        const onPause = p.amount > 0 && !noDay && !periods.some((r) => r.from <= date && r.to >= date);
         return (
           <section key={p.id} className={card}>
             <div className="flex items-start justify-between gap-3">
@@ -430,7 +457,7 @@ export function ProjectsTab({ book, ops, accounts, now, busy, run }: Shared) {
                 <h2 className="truncate text-lg font-medium">{p.name}</h2>
                 <p className="text-sm text-ink-500">
                   {p.client ? `${p.client} · ` : ""}
-                  {p.amount > 0 ? `з ${p.startDay ?? 1}-го, оплата ${p.payDay ?? p.startDay ?? 1}-го` : "сума не вказана"}
+                  {p.amount <= 0 ? "сума не вказана" : noDay ? "дату оплати не вказано" : `з ${p.startDay ?? 1}-го, оплата ${p.payDay ?? p.startDay ?? 1}-го`}
                   {onPause ? " · пауза" : ""}
                 </p>
               </div>
@@ -438,6 +465,7 @@ export function ProjectsTab({ book, ops, accounts, now, busy, run }: Shared) {
                 Змінити
               </button>
             </div>
+            {noDay ? <DayPicker project={p} busy={busy} run={run} /> : null}
             {periods.length ? (
               <ul className="mt-2 divide-y divide-paper-100 border-t border-paper-100">
                 {periods.map((r) => (

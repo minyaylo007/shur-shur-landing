@@ -34,6 +34,8 @@ const seedSchema = z.object({
         pausedUntil: month.optional(),
         startDay: day.optional(),
         payDay: day.optional(),
+        /** the bank did not show its day: «дату оплати не вказано» until Sasha picks one */
+        noDay: z.literal(true).optional(),
       }),
     )
     .min(1)
@@ -60,7 +62,7 @@ function fillIn(book: Book, data: z.infer<typeof seedSchema>, counts: Record<str
     const next = { ...was };
     if (!was.amount) Object.assign(next, { amount: p.amount, currency: p.currency });
     if (!was.pausedFrom && !was.pausedUntil) Object.assign(next, { pausedFrom: p.pausedFrom, pausedUntil: p.pausedUntil });
-    if (!was.startDay && !was.payDay) Object.assign(next, { startDay: p.startDay, payDay: p.payDay });
+    if (!was.startDay && !was.payDay && !was.noDay) Object.assign(next, p.noDay ? { noDay: true } : { startDay: p.startDay, payDay: p.payDay });
     projects[i] = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) as typeof was;
     if (JSON.stringify(projects[i]) !== JSON.stringify(was)) counts.updated++;
   }
