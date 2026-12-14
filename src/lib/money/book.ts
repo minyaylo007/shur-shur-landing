@@ -43,6 +43,9 @@ const projectFields = {
   payDay: dayOfMonth.optional(),
   /** the periods are counted from the one this day falls into; none — lib/money/chain CHAIN_FROM */
   since: date.optional(),
+  /** added from Sasha's words, the bank did not show its day: «дату оплати не вказано», nothing is due
+   *  until she picks one (any save from the page drops it) */
+  noDay: z.literal(true).optional(),
 };
 const projectSchema = z.object({ id, ...projectFields });
 export type Project = z.infer<typeof projectSchema>;
