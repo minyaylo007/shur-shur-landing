@@ -122,23 +122,28 @@ function unknown(): Operation[] {
  * Projects and what the page has learnt: who pays for what. «Біла вишня» has
  * two projects paid in one payment; «Савчук» is a payer nobody has met yet
  * («Розібрати»: за який проект?); one project pays in dollars, in cash; one
- * is on a pause.
+ * is on a pause. For the chain: one client is late, one is to pay today, and
+ * one of tomorrow's payouts has a floating sum nobody typed in yet.
  */
+/** The demo counts paid periods from September: three months of history. */
+const SINCE = "2026-09-01";
+
 export const DEMO_BOOK: Book = {
   version: 1,
   projects: [
-    { id: "sonyashnyk", name: "Соняшник фудс", amount: uah(48_000), currency: "UAH" },
-    { id: "bondar", name: "Студія Бондар", amount: uah(22_000), currency: "UAH" },
-    { id: "kava", name: "Кавова гавань", amount: uah(36_000), currency: "UAH" },
-    { id: "kvadrat", name: "Зелений квадрат", amount: uah(30_000), currency: "UAH" },
-    { id: "target", name: "Таргет для Савчука", amount: uah(18_500), currency: "UAH" },
-    { id: "vyshnya", name: "Біла вишня · декор", amount: uah(26_000), currency: "UAH" },
-    { id: "vyshnya-cafe", name: "Біла вишня · кав'ярня", amount: uah(16_000), currency: "UAH" },
-    { id: "studio", name: "Йога-студія Лотос", amount: 500_00, currency: "USD" },
-    { id: "nails", name: "Манікюр у Віри", amount: uah(6_000), currency: "UAH" },
+    { id: "sonyashnyk", name: "Соняшник фудс", client: "ТОВ «Соняшник фудс»", amount: uah(48_000), currency: "UAH", payDay: 8, since: SINCE },
+    { id: "bondar", name: "Студія Бондар", client: "Ірина Бондар", amount: uah(22_000), currency: "UAH", payDay: 4, since: SINCE },
+    { id: "kava", name: "Кавова гавань", amount: uah(36_000), currency: "UAH", payDay: 3, since: SINCE },
+    { id: "kvadrat", name: "Зелений квадрат", amount: uah(30_000), currency: "UAH", payDay: 11, since: SINCE },
+    { id: "target", name: "Таргет для Савчука", client: "Денис Савчук", amount: uah(18_500), currency: "UAH", startDay: 10, payDay: 14, since: "2026-11-10" },
+    { id: "vyshnya", name: "Біла вишня · декор", amount: uah(26_000), currency: "UAH", payDay: 16, since: SINCE },
+    { id: "vyshnya-cafe", name: "Біла вишня · кав'ярня", amount: uah(16_000), currency: "UAH", payDay: 16, since: SINCE },
+    { id: "studio", name: "Йога-студія Лотос", amount: 500_00, currency: "USD", payDay: 5, since: SINCE },
+    { id: "nails", name: "Манікюр у Віри", client: "Віра", amount: uah(6_000), currency: "UAH", startDay: 20, payDay: 22, since: "2026-11-20" },
     { id: "pekarnya", name: "Пекарня на розі", amount: uah(12_000), currency: "UAH", pausedFrom: "2026-10", pausedUntil: "2027-01" },
   ],
-  plan: DEMO_PLAN,
+  // one rate is «щомісяця інша»: tomorrow's payout waits for its sum
+  plan: [...DEMO_PLAN, { id: "p7", name: "Марко Ткач", recipient: "Марко Ткач", amount: 0, day: 23, project: "kvadrat", floating: true }],
   rules: {},
   payers: {
     [CLIENTS[0].iban]: { name: CLIENTS[0].name, projects: ["sonyashnyk"] },

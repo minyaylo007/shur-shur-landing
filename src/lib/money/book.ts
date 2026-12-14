@@ -25,6 +25,7 @@ const name = z.string().trim().min(1).max(80);
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const date = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
 const minor = z.number().int().min(0).max(100_000_000_00);
+const dayOfMonth = z.number().int().min(1).max(31);
 
 const projectFields = {
   name,
@@ -34,6 +35,14 @@ const projectFields = {
   pausedFrom: month.optional(),
   /** the month it pays again; the pause ends before it («пауза до березня») */
   pausedUntil: month.optional(),
+  /** who pays (the client's name as Sasha calls them); empty — the project's name says it */
+  client: z.string().trim().max(80).optional(),
+  /** the day of the month a paid period starts on («з 15-го по 14-те»); none — the 1st */
+  startDay: dayOfMonth.optional(),
+  /** the day the client pays: the first such day inside the period; none — the day it starts */
+  payDay: dayOfMonth.optional(),
+  /** the periods are counted from the one this day falls into; none — lib/money/chain CHAIN_FROM */
+  since: date.optional(),
 };
 const projectSchema = z.object({ id, ...projectFields });
 export type Project = z.infer<typeof projectSchema>;
@@ -45,6 +54,8 @@ const entryFields = {
   /** income: the projects it is for; none — «Інше» (income for no project); a spending has none */
   projects: z.array(id).max(20),
   cash: z.boolean(),
+  /** «дала готівкою» on one period of a project: that period's first day */
+  period: date.optional(),
   /** set → this is money that WENT, into this category (hryvnias only) */
   spend: z.enum(SPENDS).optional(),
 };
@@ -55,15 +66,26 @@ const planFields = {
   name,
   /** what the white card's statement calls this person; empty — the name */
   recipient: z.string().trim().max(120),
-  amount: minor.min(1),
-  day: z.number().int().min(1).max(31),
+  /** 0 only with `floating` */
+  amount: minor,
+  day: dayOfMonth,
   project: id.optional(),
+  /** «щомісяця інша»: the sum is typed in every month (`monthly`), by the manager or by Sasha */
+  floating: z.boolean().optional(),
 };
 const planSchema = z.object({ id, ...planFields });
 
 /** A remembered payer: the projects it pays for; none — «Інше» (income, but for no project). */
 const payerSchema = z.object({ name: z.string().max(300), projects: z.array(id).max(20) });
 export type Payer = z.infer<typeof payerSchema>;
+
+/** One plan row in one payout month («<row id>:YYYY-MM»): the floating sum and the stories count
+ *  typed in for it, and «виплачено» marked by hand. */
+const monthlySchema = z.object({ amount: minor.optional(), stories: z.number().int().min(0).max(10_000).optional(), paid: z.literal(true).optional() });
+export type Monthly = z.infer<typeof monthlySchema>;
+export const monthlyKey = (row: string, m: string) => `${row}:${m}`;
+/** A bank payment taken off a project's periods («зняти позначку»): «<op id>|<project id>». */
+export const unmarkKey = (op: string, project: string) => `${op}|${project}`;
 
 export const bookSchema = z.object({
   version: z.literal(1),
@@ -72,6 +94,8 @@ export const bookSchema = z.object({
   rules: z.record(z.string().max(300), z.object({ category: z.enum(SPENDS), name: z.string().max(300) })),
   payers: z.record(z.string().max(300), payerSchema),
   entries: z.array(entrySchema).max(5000),
+  monthly: z.record(z.string().max(60), monthlySchema).optional(),
+  unmarked: z.array(z.string().max(200)).max(2000).optional(),
 });
 export type Book = z.infer<typeof bookSchema>;
 
@@ -111,6 +135,25 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("rule.remove"), key: z.string().min(1).max(300) }),
   z.object({ type: z.literal("plan.save"), row: z.object({ id: id.optional(), ...planFields }) }),
   z.object({ type: z.literal("plan.remove"), id }),
+  /** One person of the team, whole: her rows replace the rows of `was` (her name before the change). */
+  z.object({
+    type: z.literal("team.save"),
+    was: name.optional(),
+    person: z.object({
+      name,
+      recipient: z.string().trim().max(120),
+      day: dayOfMonth,
+      /** `day`: only a row paid on another day than the person's (twice a month) */
+      rates: z.array(z.object({ id: id.optional(), project: id.optional(), amount: minor, floating: z.boolean().optional(), day: dayOfMonth.optional() })).min(1).max(20),
+    }),
+  }),
+  z.object({ type: z.literal("team.remove"), name }),
+  /** the floating sum (and stories) of one row for one payout month; no amount — «не внесено» again */
+  z.object({ type: z.literal("volume.set"), row: id, month, amount: minor.min(1).optional(), stories: z.number().int().min(0).max(10_000).optional() }),
+  /** «виплачено» by hand for one person's payout, and off again */
+  z.object({ type: z.literal("payout.mark"), rows: z.array(id).min(1).max(20), month, paid: z.boolean() }),
+  /** a bank payment off a project's periods (`on: false`) and back */
+  z.object({ type: z.literal("period.mark"), project: id, op: z.string().min(1).max(150), on: z.boolean() }),
 ]);
 export type Action = z.infer<typeof actionSchema>;
 
@@ -134,6 +177,7 @@ export function apply(book: Book, action: Action, newId: () => string): Book {
       return {
         ...book,
         projects: book.projects.filter((p) => p.id !== action.id),
+        ...(book.unmarked ? { unmarked: book.unmarked.filter((k) => !k.endsWith(`|${action.id}`)) } : {}),
         plan: book.plan.map((r) => (r.project === action.id ? { ...r, project: undefined } : r)),
         // a payer left without projects by this removal is a question again; one in «Інше» stays there
         payers: Object.fromEntries(
@@ -196,17 +240,89 @@ export function apply(book: Book, action: Action, newId: () => string): Book {
     case "plan.save": {
       const { id: given, ...fields } = action.row;
       if (fields.project) known([fields.project]);
+      if (!fields.floating && fields.amount < 1) throw new BookError("invalid");
       const row = { id: given ?? newId(), ...fields };
       const exists = book.plan.some((r) => r.id === row.id);
       return { ...book, plan: exists ? book.plan.map((r) => (r.id === row.id ? row : r)) : [...book.plan, row] };
     }
     case "plan.remove":
-      return { ...book, plan: book.plan.filter((r) => r.id !== action.id) };
+      return { ...withoutMonthly(book, [action.id]), plan: book.plan.filter((r) => r.id !== action.id) };
+    case "team.save": {
+      const { name: person, recipient, day, rates } = action.person;
+      const old = action.was ?? person;
+      if (old !== person && book.plan.some((r) => r.name === person)) throw new BookError("name_taken");
+      const mine = book.plan.filter((r) => r.name === old);
+      const rows = rates.map((rate) => {
+        if (rate.project) known([rate.project]);
+        if (!rate.floating && rate.amount < 1) throw new BookError("invalid");
+        return {
+          id: rate.id && mine.some((r) => r.id === rate.id) ? rate.id : newId(),
+          name: person,
+          recipient,
+          day: rate.day ?? day,
+          amount: rate.floating ? 0 : rate.amount,
+          ...(rate.project ? { project: rate.project } : {}),
+          ...(rate.floating ? { floating: true } : {}),
+        };
+      });
+      const gone = mine.filter((r) => !rows.some((x) => x.id === r.id)).map((r) => r.id);
+      return { ...withoutMonthly(book, gone), plan: [...book.plan.filter((r) => r.name !== old), ...rows] };
+    }
+    case "team.remove": {
+      const gone = book.plan.filter((r) => r.name === action.name).map((r) => r.id);
+      return { ...withoutMonthly(book, gone), plan: book.plan.filter((r) => r.name !== action.name) };
+    }
+    case "volume.set": {
+      const row = book.plan.find((r) => r.id === action.row);
+      if (!row) throw new BookError("unknown_row");
+      if (!row.floating) throw new BookError("invalid");
+      const key = monthlyKey(action.row, action.month);
+      const was = book.monthly?.[key];
+      return setMonthly(book, key, {
+        ...(was?.paid ? { paid: true as const } : {}),
+        ...(action.amount !== undefined ? { amount: action.amount } : {}),
+        ...(action.stories !== undefined ? { stories: action.stories } : {}),
+      });
+    }
+    case "payout.mark": {
+      let next = book;
+      for (const row of action.rows) {
+        if (!book.plan.some((r) => r.id === row)) throw new BookError("unknown_row");
+        const key = monthlyKey(row, action.month);
+        const was = next.monthly?.[key];
+        next = setMonthly(next, key, {
+          ...(was?.amount !== undefined ? { amount: was.amount } : {}),
+          ...(was?.stories !== undefined ? { stories: was.stories } : {}),
+          ...(action.paid ? { paid: true as const } : {}),
+        });
+      }
+      return next;
+    }
+    case "period.mark": {
+      known([action.project]);
+      const key = unmarkKey(action.op, action.project);
+      const rest = (book.unmarked ?? []).filter((k) => k !== key);
+      return { ...book, unmarked: action.on ? rest : [...rest, key] };
+    }
   }
 }
 
-/** The plan as the ledger reads it: an empty recipient is the name. */
-export const ledgerPlan = (book: Book): Plan => book.plan.map((r) => ({ ...r, recipient: r.recipient || r.name }));
+/** One month record back in place; an empty one is not kept. */
+function setMonthly(book: Book, key: string, value: Monthly): Book {
+  const monthly = { ...book.monthly };
+  if (Object.keys(value).length) monthly[key] = value;
+  else delete monthly[key];
+  return { ...book, monthly };
+}
+/** The month records of removed plan rows go with them. */
+function withoutMonthly(book: Book, rows: string[]): Book {
+  if (!rows.length || !book.monthly) return book;
+  return { ...book, monthly: Object.fromEntries(Object.entries(book.monthly).filter(([k]) => !rows.some((r) => k.startsWith(`${r}:`)))) };
+}
+
+/** The plan as the ledger reads it: an empty recipient is the name. A floating row has no sum of
+ *  its own, so the ledger (same recipient, same sum) does not see it — lib/money/chain does. */
+export const ledgerPlan = (book: Book): Plan => book.plan.filter((r) => !r.floating).map((r) => ({ ...r, recipient: r.recipient || r.name }));
 export const ledgerRules = (book: Book): Rules => book.rules;
 
 /* ---------- payers ---------- */

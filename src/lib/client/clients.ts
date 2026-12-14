@@ -386,9 +386,11 @@ export async function findClientByPhone(raw: string): Promise<string | null> {
 const LOGIN = /^[a-z0-9]{3,32}$/;
 /** «admin» on /login is the owner's cabinet (app/api/login), never a client. */
 export const ADMIN_LOGIN = "admin";
+/** «manager» on /login is the project manager's cabinet (/cabinet/komanda), never a client. */
+export const MANAGER_LOGIN = "manager";
 export function normalizeLogin(raw: string): string | null {
   const login = raw.trim().toLowerCase();
-  return LOGIN.test(login) && login !== ADMIN_LOGIN ? login : null;
+  return LOGIN.test(login) && login !== ADMIN_LOGIN && login !== MANAGER_LOGIN ? login : null;
 }
 
 /** The id of the client with this login, or null. */

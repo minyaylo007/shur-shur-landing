@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { MoneyView } from "@/app/groshi/money-view";
-import { isSignedIn, SESSION_COOKIE } from "@/lib/cabinet/auth";
+import { isSignedIn, managerStatus, SESSION_COOKIE } from "@/lib/cabinet/auth";
 import { loadBank } from "@/lib/money/mono";
 import { readBook } from "@/lib/money/store";
 
@@ -16,8 +16,8 @@ export default async function CabinetMoney() {
   const jar = await cookies();
   if (!(await isSignedIn(jar.get(SESSION_COOKIE)?.value))) redirect("/login");
 
-  const [{ book }, bank] = await Promise.all([readBook(), loadBank()]);
+  const [{ book }, bank, manager] = await Promise.all([readBook(), loadBank(), managerStatus()]);
   const now = nowSeconds();
-  if (bank.status === "off") return <MoneyView initial={book} bankOps={[]} bankAccounts={[]} now={now} bank="off" />;
-  return <MoneyView initial={book} bankOps={bank.ops} bankAccounts={bank.accounts} now={now} bank={bank.status} />;
+  if (bank.status === "off") return <MoneyView initial={book} bankOps={[]} bankAccounts={[]} now={now} bank="off" manager={manager} />;
+  return <MoneyView initial={book} bankOps={bank.ops} bankAccounts={bank.accounts} now={now} bank={bank.status} manager={manager} />;
 }

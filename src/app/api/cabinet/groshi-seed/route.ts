@@ -43,7 +43,11 @@ export async function POST(request: Request) {
       for (const p of parsed.data.projects) {
         const i = projects.findIndex((x) => x.name.toLowerCase() === p.name.toLowerCase());
         if (i >= 0) {
-          projects[i] = { id: projects[i].id, ...p };
+          // what Sasha set in the page (client, period and pay days) stays
+          const kept = { ...projects[i] };
+          delete kept.pausedFrom;
+          delete kept.pausedUntil;
+          projects[i] = { ...kept, ...p };
           updated++;
         } else {
           projects.push({ id: newId(), ...p });

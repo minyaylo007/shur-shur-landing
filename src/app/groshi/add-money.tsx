@@ -169,7 +169,7 @@ export function AddMoney({
   return (
     <>
       <div
-        className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 justify-center pb-[max(1rem,env(safe-area-inset-bottom))] ${typing ? "hidden" : "flex"}`}
+        className={`pointer-events-none fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 justify-center pb-3 ${typing ? "hidden" : "flex"}`}
       >
         <button
           type="button"
