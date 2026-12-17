@@ -283,6 +283,10 @@ export default async function Cabinet({ searchParams }: { searchParams: Promise<
         <span className="font-display text-xl">Гроші</span>
         <span className="text-sm text-ink-500">проекти, приходи, виплати →</span>
       </Link>
+      <Link href="/cabinet/pomichnyk" prefetch={false} className="mt-3 flex items-center justify-between rounded border border-paper-200 bg-white p-4 hover:border-cherry-juice">
+        <span className="font-display text-xl">Помічник</span>
+        <span className="text-sm text-ink-500">скажи або напиши: «кава 120» →</span>
+      </Link>
 
       {down ? (
         <div className="mt-6">
