@@ -764,6 +764,10 @@ describe("personal data stays in the cabinet", () => {
   });
 
   it("the bot's attempts become statistics — shown without a paid subscription too", async () => {
+    // The attempts are dated 17–18.11.2026; the page shows a recent window, so
+    // the clock is pinned near them — from 17.12.2026 on, a live clock emptied it.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.UTC(2026, 10, 20, 12));
     const a = await newClient("Кав'ярня");
     const key = await botKey(a.id);
     await INGEST(ingest(a.id, key, { attempts: [0, 1, 2, 3, 4, 5].map((n) => attempt(n)) }));
@@ -776,6 +780,7 @@ describe("personal data stays in the cabinet", () => {
     expect(html).toContain("5–8: є з чого почати");
     expect(html).toContain("Чи є у вас план продажів?");
     expect(html).toContain("17.11.2026");
+    vi.useRealTimers();
   });
 });
 

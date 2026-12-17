@@ -1,0 +1,12 @@
+# SHUR-SHUR: прохання Саші из «Помічника» → дирижёр shur (lead-say). Без модели.
+# Ставит ops/pomichnyk/install.sh. Откат: systemctl --user disable --now ihor-shur-pomichnyk.timer
+[Unit]
+Description=SHUR-SHUR assistant requests -> conductor
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node /opt/ihor/shur/pomichnyk/pickup.mjs
+TimeoutStartSec=3min
+UMask=0077
+NoNewPrivileges=yes
+MemoryMax=128M

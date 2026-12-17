@@ -120,7 +120,9 @@ describe("motion discipline (brief §14)", () => {
     // @vercel/analytics: cookieless visitor count, not a visual effect.
     // @vercel/blob: the owner's cabinet storage (server only), not a visual effect.
     // web-push: signs the «Гроші» reminders (server only), not a visual effect.
+    // @anthropic-ai/sdk: the cabinet «Помічник» (server only), not a visual effect.
     expect(Object.keys(pkg.dependencies).sort()).toEqual([
+      "@anthropic-ai/sdk",
       "@vercel/analytics",
       "@vercel/blob",
       "next",
