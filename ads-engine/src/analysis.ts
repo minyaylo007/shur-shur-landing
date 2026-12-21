@@ -124,7 +124,7 @@ function objects(db: Db, level: "campaign" | "ad", mode: string, since: string, 
     });
 }
 
-function windowOf(db: Db, mode: string, since: string, until: string, judgeAt: number): AnalysisWindow {
+export function windowOf(db: Db, mode: string, since: string, until: string, judgeAt: number): AnalysisWindow {
   const camps = objects(db, "campaign", mode, since, until);
   const ads = objects(db, "ad", mode, since, until);
   const status = new Map(

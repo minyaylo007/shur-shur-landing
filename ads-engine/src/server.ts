@@ -8,10 +8,12 @@ import { parseFunnel, countFunnel } from "./site-funnel.ts";
 import { isStopped } from "./safety.ts";
 import { freshness } from "./meta/insights.ts";
 import { log } from "./log.ts";
+import { parseMcpQuery, leadsSummary, adsSummary } from "./mcp-read.ts";
 
 /* HTTP surface: POST /v1/leads (contract v1), POST /v1/leads/<id>/delivered
    (v1.1: the site's «Telegram has it», same HMAC) and GET /healthz. Nothing
-   else. A signed `{ funnel }` body on /v1/leads is a site counter, not a lead. The body is read raw (≤ 32 KiB) because the signature covers raw bytes. */
+   else. A signed `{ funnel }` body on /v1/leads is a site counter, not a lead;
+   a signed `{ mcp }` body is the owner's connector asking for counters (mcp-read.ts). The body is read raw (≤ 32 KiB) because the signature covers raw bytes. */
 
 const MAX_BODY = 32 * 1024;
 const DELIVERED_PATH = /^\/v1\/leads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/delivered$/i;
@@ -118,6 +120,18 @@ export function handler(app: App, nowSeconds: () => number = () => Math.floor(Da
         }
         countFunnel(app.db, f.event, new Date(nowSeconds() * 1000));
         return send(res, 200, { ok: true });
+      }
+      if (body !== null && typeof body === "object" && "mcp" in body) {
+        // Read-only counters for the owner's Duet connector: aggregates only, no lead fields.
+        const q = parseMcpQuery(body as Record<string, unknown>);
+        if ("error" in q) {
+          log("mcp.rejected", { field: q.error });
+          return send(res, 400, { ok: false, error: "invalid_input", field: q.error });
+        }
+        const now = new Date(nowSeconds() * 1000);
+        const data = q.mcp === "leads" ? leadsSummary(app.db, q.days, now) : adsSummary(app.db, app.modes.meta, app.config.dataDir, now);
+        log("mcp.read", { query: q.mcp });
+        return send(res, 200, { ok: true, data });
       }
       const parsed = parseLead(body);
       if (!parsed.ok) {

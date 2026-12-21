@@ -142,3 +142,27 @@ export async function markLeadDelivered(leadId: string): Promise<LedgerOutcome> 
     leadId,
   );
 }
+
+/** The owner's Duet connector (lib/mcp): signed `{ mcp }` on the same path,
+    the ledger answers with counters only (ads-engine/src/mcp-read.ts). Never
+    throws: a short reason instead, without the URL or anything from the body. */
+export async function askLedger(query: { mcp: "leads"; days: number } | { mcp: "ads" }): Promise<{ ok: true; data: unknown } | { ok: false; reason: string }> {
+  const base = process.env.LEDGER_URL?.trim();
+  const secret = process.env.LEDGER_HMAC_SECRET;
+  if (!base || !secret) return { ok: false, reason: "журнал заявок не подключён к сайту" };
+  const body = JSON.stringify(query);
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  try {
+    const response = await fetch(`${base.replace(/\/+$/, "")}/v1/leads`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Shur-Timestamp": timestamp, "X-Shur-Signature": signLedgerBody(secret, timestamp, body) },
+      body,
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return { ok: false, reason: `журнал заявок ответил HTTP ${response.status}` };
+    const answer = (await response.json()) as { ok?: boolean; data?: unknown };
+    return answer.ok && answer.data ? { ok: true, data: answer.data } : { ok: false, reason: "журнал заявок ответил без данных" };
+  } catch (error) {
+    return { ok: false, reason: `журнал заявок недоступен (${error instanceof Error ? error.name : "unknown"})` };
+  }
+}

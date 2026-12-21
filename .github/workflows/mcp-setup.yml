@@ -1,0 +1,63 @@
+name: MCP setup
+
+# Ключ коннектора Duet (/api/mcp/<ключ>, src/lib/mcp): секрет GitHub MCP_SECRET →
+# production Vercel. Смена ключа = новый секрет GitHub, этот сценарий, Deploy.
+#
+# Запуск ТОЛЬКО вручную. Репозиторий ПУБЛИЧНЫЙ: значение не печатается нигде,
+# только имя и «заведён». Переменную подхватит только НОВЫЙ выкат: после
+# сценария — Deploy (ref=main).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-setup
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      MCP_SECRET: ${{ secrets.MCP_SECRET }}
+      VERCEL_CLI: vercel@65.2.0
+    steps:
+      - name: Доступы и ключ на месте
+        run: |
+          set -euo pipefail
+          missing=""
+          for n in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID MCP_SECRET; do
+            if [ -z "${!n-}" ]; then missing="$missing $n"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Пусто или не задано:$missing — ничего не менялось"
+            exit 1
+          fi
+          # ≥ 32 байт: 43 знака base64url (src/lib/mcp/server.ts MIN_SECRET_LENGTH)
+          if [ "${#MCP_SECRET}" -lt 43 ]; then
+            echo "::error::MCP_SECRET короче 43 знаков — сайт его не примет, ничего не менялось"
+            exit 1
+          fi
+
+      - name: Привязать проект Vercel
+        run: |
+          set -euo pipefail
+          npx --yes "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN" > /dev/null
+          rm -f .vercel/.env.production.local
+
+      - name: MCP_SECRET в production
+        run: |
+          set -euo pipefail
+          existing=$(npx --yes "$VERCEL_CLI" env ls production --token="$VERCEL_TOKEN" 2>/dev/null | awk '{print $1}')
+          if printf '%s\n' "$existing" | grep -xF MCP_SECRET > /dev/null; then
+            npx --yes "$VERCEL_CLI" env rm MCP_SECRET production --yes --token="$VERCEL_TOKEN" > /dev/null
+          fi
+          printf '%s' "$MCP_SECRET" | npx --yes "$VERCEL_CLI" env add MCP_SECRET production --token="$VERCEL_TOKEN" > /dev/null
+          echo "· MCP_SECRET заведён в production"
+          echo '⚠️ Ключ подхватит только НОВЫЙ выкат: запустите Deploy (ref=main).' >> "$GITHUB_STEP_SUMMARY"
