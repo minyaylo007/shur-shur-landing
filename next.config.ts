@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  /* When this build was made: the Duet connector's site_status says it (lib/mcp). */
+  env: { SHUR_BUILT_AT: new Date().toISOString() },
   turbopack: {
     root: __dirname,
   },
@@ -31,6 +33,8 @@ const nextConfig: NextConfig = {
       { source: "/client/:path*", headers: closed },
       { source: "/api/client/:path*", headers: closed },
       { source: "/api/billing/:path*", headers: closed },
+      /* The owner's Duet connector (MCP, read only): the key is in the path. */
+      { source: "/api/mcp/:path*", headers: closed },
       /* The push-only service worker: always fresh, never from a cache. */
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
     ];
