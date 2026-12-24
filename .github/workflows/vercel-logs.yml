@@ -70,7 +70,7 @@ jobs:
             const gm = /\[groshi\] ([a-z.]{1,20}) failed: ([A-Za-z]{1,40})/.exec(String(rec.message ?? ""));
             if (gm) { const g = `groshi ${gm[1]} ${gm[2]}`; counts.set(g, (counts.get(g) ?? 0) + 1); }
             // The store's error class (BlobStoreSuspendedError…): a class name, never a message.
-            const sm = /\[cabinet\] ([a-z-]{1,30}) store failed: ([A-Za-z]{1,40})/.exec(String(rec.message ?? ""));
+            const sm = /\[cabinet\] ([a-z-]{1,30}) store failed: ([A-Za-z0-9-]{1,40})/.exec(String(rec.message ?? ""));
             if (sm) { const g = `store ${sm[1]} ${sm[2]}`; counts.set(g, (counts.get(g) ?? 0) + 1); }
             const key = `${level} ${path}`;
             counts.set(key, (counts.get(key) ?? 0) + 1);
