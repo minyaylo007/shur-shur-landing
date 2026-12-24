@@ -12,8 +12,8 @@
 
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { promisify } from "node:util";
 
 // installed: lib.mjs lies next to it; in the repository: ops/cabinet/lib.mjs
@@ -36,11 +36,43 @@ async function done(n, answer) {
   console.log(`№${n}: отмечено, Саша видит ответ в ленте`);
 }
 
+// The site's state between runs: one line when it changes, silence while it stays down —
+// a store that is down for days must not put an error into the journal every run.
+const STATE_FILE = process.env.POMICHNYK_STATE || join(homedir(), ".local", "state", "ihor-shur-pomichnyk.last");
+const lastState = () => {
+  try {
+    return readFileSync(STATE_FILE, "utf8").trim();
+  } catch {
+    return "ok";
+  }
+};
+const saveState = (s) => {
+  try {
+    mkdirSync(dirname(STATE_FILE), { recursive: true });
+    writeFileSync(STATE_FILE, s + "\n");
+  } catch {
+    /* no state file → at worst a repeated line */
+  }
+};
+
 async function pickup() {
-  const { status, answer } = await postSigned(url, secret, { action: "take" });
+  let status = 0;
+  let answer = null;
+  try {
+    ({ status, answer } = await postSigned(url, secret, { action: "take" }));
+  } catch (error) {
+    status = error?.name ?? "fetch";
+  }
   if (status !== 200 || !answer?.ok) {
-    console.error(`take: сайт ответил ${status}`);
+    const now = `down ${status}${answer?.error ? " " + answer.error : ""}`;
+    if (lastState() === now) return;
+    saveState(now);
+    console.error(`take: сайт не отвечает (${now.slice(5)}); дальше молчу, пока не изменится`);
     process.exit(1);
+  }
+  if (lastState() !== "ok") {
+    saveState("ok");
+    console.log("take: сайт снова отвечает");
   }
   const requests = Array.isArray(answer.requests) ? answer.requests : [];
   let sent = 0;
