@@ -39,8 +39,23 @@ export async function readSignedBody(request: Request, what: string): Promise<Si
   }
 }
 
+/** A short code for a store error. @vercel/blob errors all say `name: "Error"`, so the kind
+ *  comes from the library's fixed message: «Failed to fetch blob: 403 …» → http-403. */
+export function storeErrorCode(error: unknown): string {
+  if (!(error instanceof Error)) return "unknown";
+  const m = error.message;
+  const status = /Failed to fetch blob: (\d{3})/.exec(m);
+  if (status) return `http-${status[1]}`;
+  if (m.includes("store has been suspended")) return "suspended";
+  if (m.includes("store does not exist")) return "store-not-found";
+  if (m.includes("Access denied")) return "access-denied";
+  if (m.includes("currently not available")) return "service-unavailable";
+  if (m.startsWith("Vercel Blob:")) return "blob-other";
+  return error.name;
+}
+
 /** The store is down or not configured: name the kind, never the message. */
 export function storeFailure(what: string, error: unknown): NextResponse {
-  console.error(`[cabinet] ${what} store failed: ${error instanceof Error ? error.name : "unknown"}`);
+  console.error(`[cabinet] ${what} store failed: ${storeErrorCode(error)}`);
   return NextResponse.json({ ok: false, error: "store_unavailable" }, { status: 503 });
 }
