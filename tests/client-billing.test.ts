@@ -1325,7 +1325,9 @@ describe("the test pass (ops/billing/test-cycle.mjs)", () => {
     const fresh = await record(id);
     expect(fresh.billing).toMatchObject({ status: "active", first: null, card: expect.any(String) });
     const until = mono.addMonth(fresh.billing.lastPaidAt!);
-    expect(Math.abs(until - (at + 7 * DAY))).toBeLessThan(DAY);
+    // ≤ a day, not < : a trial ending on the 31st has no exact month back (24.12 + 7 = 31.12,
+    // there is no 31.11), so the owner's own card check runs 8 days on such dates.
+    expect(Math.abs(until - (at + 7 * DAY))).toBeLessThanOrEqual(DAY);
     expect(await mono.accessOf(fresh)).toMatchObject({ open: true, state: "paid" });
 
     await mono.runCharges(at + 6 * DAY);
