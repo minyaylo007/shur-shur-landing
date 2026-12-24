@@ -68,6 +68,9 @@ export async function updateState<T>(change: (s: PomichnykState) => { state: Pom
   for (let attempt = 0; attempt < 4; attempt++) {
     const { state, etag } = await readState();
     const out = change(state);
+    // Unchanged → no put. A put is an «advanced operation» (2 000 a month on Hobby); the
+    // pickup timer writing an unchanged state every 5 min blocked the whole store (24.12.2026).
+    if (out.state === state) return out.value;
     const next = { ...out.state, records: out.state.records.slice(-KEEP_RECORDS), requests: out.state.requests.slice(-KEEP_REQUESTS) };
     try {
       await cabinetStore().write(POMICHNYK_KEY, JSON.stringify(next), etag);
@@ -117,6 +120,7 @@ export const addRequest = (kind: SiteRequest["kind"], text: string, nowMs = Date
 export const takeRequests = () =>
   updateState((s) => {
     const fresh = s.requests.filter((r) => r.state === "new");
+    if (!fresh.length) return { state: s, value: fresh };
     return { state: { ...s, requests: s.requests.map((r) => (r.state === "new" ? { ...r, state: "sent" as const } : r)) }, value: fresh };
   });
 
