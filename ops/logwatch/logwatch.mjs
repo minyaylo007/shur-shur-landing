@@ -121,13 +121,19 @@ function journal(state) {
 /* ---------- ads-engine alerts ---------- */
 function alerts(state, baseline) {
   if (!existsSync(REPORTS)) return;
-  state.alerts ??= {};
-  for (const f of readdirSync(REPORTS).filter((n) => n.endsWith("-alerts.txt"))) {
+  // Trim by age, not by count: a count cap let the oldest file fall out of state and come back
+  // as "new" on every run. Files older than 30 days (by the date in the name) are not looked at,
+  // and their keys go; state holds exactly the files in the window.
+  const cutoff = new Date(now - 30 * 24 * HOUR).toISOString().slice(0, 10);
+  const fresh = (n) => !/^\d{4}-\d{2}-\d{2}/.test(n) || n.slice(0, 10) >= cutoff;
+  const prev = state.alerts ?? {};
+  const next = {};
+  for (const f of readdirSync(REPORTS).filter((n) => n.endsWith("-alerts.txt") && fresh(n))) {
     const p = join(REPORTS, f);
     const body = readFileSync(p, "utf8");
     const h = hash(body);
-    if (state.alerts[f] === h) continue;
-    state.alerts[f] = h;
+    next[f] = h;
+    if (prev[f] === h) continue;
     if (baseline) continue;
     const report = p.replace(/-alerts\.txt$/, ".txt");
     // Since the fixtures fix, a fixtures run alerts only on the stop flag and data freshness — real signals.
@@ -135,8 +141,7 @@ function alerts(state, baseline) {
     const n = body.split("\n").filter(Boolean).length;
     hit(`a:${f}:${h}`, `ads-engine · тревоги ежедневного отчёта${fixtures ? " (Meta на фикстурах)" : ""} · cat ${p}`, n);
   }
-  const keep = Object.keys(state.alerts).sort().slice(-60);
-  state.alerts = Object.fromEntries(keep.map((k) => [k, state.alerts[k]]));
+  state.alerts = next;
 }
 
 /* ---------- GitHub Actions ---------- */
